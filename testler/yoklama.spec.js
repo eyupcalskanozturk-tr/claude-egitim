@@ -19,11 +19,13 @@ function ortam() {
       let metin = false;
       return {
         setNumberFormat(b) { metin = b === '@'; return this; }, setFontWeight() { return this; },
-        setValues(v) { sayfalar[ad][satir - 1] = v[0].map((h) => (!metin && /^\d+$/.test(h) ? Number(h) : h)); olay.push('yaz'); return this; },
+        setValues(v) { if (bozuk.yaz) throw new Error('Service Spreadsheets failed'); v.forEach((satirV, i) => { sayfalar[ad][satir - 1 + i] = satirV.map((h) => (!metin && /^\d+$/.test(h) ? Number(h) : h)); }); olay.push('yaz'); return this; },
       };
     },
   });
   const ozellik = {}, onbellek = {}, uyari = [], olay = [];
+  const bozuk = { yaz: false };
+  const kayip = { test: () => false }; // test, yazılamayan kutuyu taklit edebilsin
   let simdi = new Date('2026-12-01T13:00:00Z').getTime();
   class Tarih extends Date { constructor(...a) { if (a.length) super(...a); else super(simdi); } static now() { return simdi; } }
   const g = {
@@ -33,8 +35,8 @@ function ortam() {
       getActive: () => ({ getSheetByName: (ad) => (sayfalar[ad] ? sayfaYap(ad) : null), insertSheet: (ad) => { sayfalar[ad] = []; return sayfaYap(ad); }, getSheets: () => Object.keys(sayfalar).map((a) => ({ ...sayfaYap(a), getName: () => a })) }),
       getUi: () => ({ alert: (...a) => uyari.push(a.join(' | ')), createMenu: () => { const m = { addItem: () => m, addSeparator: () => m, addToUi() {} }; return m; } }),
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ozellik[k] ?? null, setProperty: (k, v) => { ozellik[k] = String(v); }, setProperties: (o) => { for (const k in o) ozellik[k] = String(o[k]); }, deleteProperty: (k) => { delete ozellik[k]; } }) },
-    CacheService: { getScriptCache: () => ({ get: (k) => onbellek[k] ?? null, put: (k, v) => { onbellek[k] = String(v); } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ozellik[k] ?? null, setProperty: (k, v) => { if (!kayip.test(k)) ozellik[k] = String(v); }, setProperties: (o) => { for (const k in o) ozellik[k] = String(o[k]); }, deleteProperty: (k) => { delete ozellik[k]; }, getProperties: () => ({ ...ozellik }) }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => onbellek[k] ?? null, put: (k, v) => { onbellek[k] = String(v); }, putAll: (o) => Object.assign(onbellek, o) }) },
     LockService: { getScriptLock: () => ({ waitLock() { olay.push('kilit'); }, releaseLock() { olay.push('birak'); } }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
     Utilities: { getUuid: () => '7c9e6679-7425-40de-944b-e07fc1f90ae7', formatDate: () => '16:00' },
@@ -43,7 +45,7 @@ function ortam() {
   vm.createContext(g);
   vm.runInContext(readFileSync('scripts/yoklama-apps-script.gs', 'utf8'), g);
   return {
-    g, sayfalar, ozellik, uyari, olay, ilerlet: (dk) => { simdi += dk * 60000; },
+    g, sayfalar, ozellik, onbellek, uyari, olay, kayip, bozuk, ilerlet: (dk) => { simdi += dk * 60000; },
     gonder: (v) => JSON.parse(g.doPost({ postData: { contents: typeof v === 'string' ? v : JSON.stringify(v) } }).t),
     ac: () => { g.yoklamaAc(); return ozellik.KOD; },
   };
@@ -80,18 +82,56 @@ test.describe('tablo betiği', () => {
     expect(o.sayfalar.Yoklama.length).toBe(n);
   });
 
-  test('kayıt tek ve bölünmez bir ekleme ile yazılır, ortak kilit beklemez', () => {
+  test('"tamam" yalnızca satır kilit içinde tabloya işlendikten sonra denir', () => {
     const o = ortam(), kod = o.ac();
     o.olay.length = 0;
     expect(o.gonder({ no: '240000001', kod }).durum).toBe('tamam');
-    expect(o.olay).toEqual(['ekle']);
+    expect(o.olay).toEqual(['kilit', 'yaz', 'isle', 'birak']);
   });
 
-  test('tablo okunmadan önce gelen ikinci gönderim de önbellekten tanınır', () => {
+  test('tabloya yazılamazsa "tamam" demez, kilidi bırakır; düzelince aynı kişi tek satır olur', () => {
     const o = ortam(), kod = o.ac();
-    o.gonder({ no: '240000001', kod });
-    o.sayfalar.Yoklama.length = 1; // tablo henüz güncellenmemiş gibi
-    expect(o.gonder({ no: '240000001', kod }).durum).toBe('zaten');
+    o.bozuk.yaz = true; o.olay.length = 0;
+    expect(o.gonder({ no: '240000001', kod }).durum).toBe('hata');
+    expect(o.olay.at(-1)).toBe('birak');
+    o.bozuk.yaz = false;
+    expect(o.gonder({ no: '240000001', kod }).durum).toBe('tamam');
+    expect(o.sayfalar.Yoklama.filter((r) => r[2] === '240000001')).toHaveLength(1);
+  });
+
+  test('kutusu kaybolan kişiye "tamam" demez', () => {
+    const o = ortam(), kod = o.ac();
+    o.kayip.test = (k) => k.startsWith('K_');
+    expect(o.gonder({ no: '240000001', kod }).durum).toBe('hata');
+    expect(o.sayfalar.Yoklama).toHaveLength(1);
+  });
+
+  test('kilidi alan, bekleyen herkesi tek seferde yazar; sıradakiler yeniden yazmaz', () => {
+    const o = ortam(), kod = o.ac(), tur = o.ozellik.TUR;
+    for (let i = 10; i < 30; i++) o.ozellik[`K_${tur}_0000002${i}`] = JSON.stringify(['16:00', 'Deneme Kişi', '0000002' + i, 'Kayıtsız', '01.12.2026', tur]);
+    o.olay.length = 0;
+    expect(o.gonder({ no: '240000001', kod }).durum).toBe('tamam');
+    expect(o.sayfalar.Yoklama).toHaveLength(22);
+    expect(o.olay.filter((x) => x === 'yaz')).toHaveLength(1);
+    expect(o.gonder({ no: '000000215', kod }).durum).toBe('zaten');
+    expect(o.gonder({ no: '240000002', kod }).durum).toBe('tamam');
+    expect(o.sayfalar.Yoklama).toHaveLength(23);
+  });
+
+  test('yarım kalan kayıt, kapatınca veya durum bakınca tabloya işlenir', () => {
+    for (const f of ['yoklamaKapat', 'yoklamaDurum']) {
+      const o = ortam(); o.ac(); const tur = o.ozellik.TUR;
+      o.ozellik[`K_${tur}_000000299`] = JSON.stringify(['16:00', 'Yarım Kalan', '000000299', 'Kayıtsız', '01.12.2026', tur]);
+      o.g[f]();
+      expect(o.sayfalar.Yoklama.filter((r) => r[2] === '000000299')).toHaveLength(1);
+    }
+  });
+
+  test('yeni tur açılınca eski kutular temizlenir, satırları kalır', () => {
+    const o = ortam(); const kod = o.ac();
+    o.gonder({ no: '240000001', kod }); o.g.yoklamaKapat(); o.ac();
+    expect(Object.keys(o.ozellik).filter((k) => k.startsWith('K_'))).toEqual([]);
+    expect(o.sayfalar.Yoklama.filter((r) => r[2] === '240000001')).toHaveLength(1);
   });
 
   test('yoklama açıkken kayıt olan kişi de listede bulunur', () => {

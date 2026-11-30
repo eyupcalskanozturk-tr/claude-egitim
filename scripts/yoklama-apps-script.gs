@@ -27,6 +27,8 @@ function saat(ms) { return Utilities.formatDate(new Date(ms), Session.getScriptT
 function yoklamaAc() {
   if (acikMi()) return yoklamaDurum(); // yanlışlıkla ikinci kez basılırsa kod değişmez, tur artmaz
   var p = ozellikler(), bitis = Date.now() + SURE_DK * 60000;
+  bekleyenleriYaz();
+  Object.keys(p.getProperties()).forEach(function (k) { if (k.indexOf('K_') === 0) p.deleteProperty(k); });
   var kod = ('0000' + Math.floor(Math.random() * 10000)).slice(-4);
   p.setProperties({ KOD: kod, BITIS: String(bitis), TUR: String(Number(p.getProperty('TUR') || 0) + 1) });
   yoklamaSayfasi();
@@ -42,10 +44,12 @@ function yoklamaUzat() {
 
 function yoklamaKapat() {
   ozellikler().setProperty('BITIS', '0');
+  bekleyenleriYaz();
   SpreadsheetApp.getUi().alert('Yoklama kapatıldı.');
 }
 
 function yoklamaDurum() {
+  bekleyenleriYaz();
   var p = ozellikler(), tur = p.getProperty('TUR') || '0';
   var sayi = yoklamaSayfasi().getDataRange().getDisplayValues().filter(function (r) { return r[5] === tur; }).length;
   SpreadsheetApp.getUi().alert(acikMi()
@@ -81,7 +85,6 @@ function yoklamaAl(v) {
   if (!/^\d{6,12}$/.test(no)) return { durum: 'no_gecersiz' };
   if (!acikMi()) return { durum: 'kapali' };
 
-  // Ortak kilit yok: 36 kişi aynı anda gönderince sırada beklemesin. Satır, bölünmez appendRow ile eklenir.
   var p = ozellikler(), tur = p.getProperty('TUR'), onbellek = CacheService.getScriptCache(), anahtar = tur + '_' + no;
   var deneme = Number(onbellek.get('d' + anahtar) || 0);
   if (deneme >= DENEME_SINIRI) return { durum: 'cok_deneme' };
@@ -91,10 +94,6 @@ function yoklamaAl(v) {
     return { durum: 'kod_yanlis' };
   }
   if (onbellek.get('g' + anahtar)) return { durum: 'zaten' };
-  var sayfa = yoklamaSayfasi();
-  var var_mi = sayfa.getDataRange().getDisplayValues().some(function (r) { return r[2] === no && r[5] === tur; });
-  if (var_mi) return { durum: 'zaten' };
-
   var ad = kayitliAd(no), kayit = 'Kayıtlı';
   if (!ad) {
     kayit = 'Kayıtsız';
@@ -103,11 +102,37 @@ function yoklamaAl(v) {
     if (!/^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž'’. -]{3,60}$/.test(ad) || !/^[A-Za-zÀ-ž]/.test(ad)) return { durum: 'ad_gecersiz' };
   }
   var simdi = new Date(), tz = Session.getScriptTimeZone();
-  // Baştaki ' hücreyi metin yapar: appendRow yoksa 000000001'i 1'e çeviriyor, formülleri çalıştırıyor
-  sayfa.appendRow([Utilities.formatDate(simdi, tz, 'HH:mm:ss'), ad, no, kayit, Utilities.formatDate(simdi, tz, 'dd.MM.yyyy'), tur]
-    .map(function (h) { return "'" + h; }));
-  onbellek.put('g' + anahtar, '1', 7200);
-  return { durum: 'tamam', ad: ad.split(' ')[0] };
+  // Önce kişinin kendi kutusuna konur, sonra kilidi alan bekleyen herkesi tek seferde yazar.
+  // Tabloya işlendiği kesinleşmeden "tamam" denmez.
+  p.setProperty('K_' + anahtar, JSON.stringify([Utilities.formatDate(simdi, tz, 'HH:mm:ss'), ad, no, kayit, Utilities.formatDate(simdi, tz, 'dd.MM.yyyy'), tur]));
+  var yazilan = bekleyenleriYaz('g' + anahtar);
+  if (yazilan === 'onceki' || yazilan[anahtar] === 'yeni') return { durum: 'tamam', ad: ad.split(' ')[0] };
+  return { durum: yazilan[anahtar] ? 'zaten' : 'hata' };
+}
+
+// Kutularda bekleyen kayıtları kilit içinde, tek yazma ile tabloya işler.
+// isaret verilmişse ve o kayıt sırada beklerken başkası tarafından yazıldıysa hemen döner.
+function bekleyenleriYaz(isaret) {
+  var onbellek = CacheService.getScriptCache(), kilit = LockService.getScriptLock();
+  kilit.waitLock(25000);
+  try {
+    if (isaret && onbellek.get(isaret)) return 'onceki';
+    var kutular = ozellikler().getProperties(), sayfa = yoklamaSayfasi(), durum = {}, yeni = [], isaretler = {};
+    sayfa.getDataRange().getDisplayValues().forEach(function (r) { durum[r[5] + '_' + r[2]] = 'eski'; });
+    Object.keys(kutular).forEach(function (k) {
+      if (k.indexOf('K_') !== 0) return;
+      var a = k.slice(2);
+      if (!durum[a]) { yeni.push(JSON.parse(kutular[k])); durum[a] = 'yeni'; }
+      isaretler['g' + a] = '1';
+    });
+    if (yeni.length) {
+      // Metin biçimi: numara bozulmaz (000000001 → 1 olmaz), formül çalışmaz
+      sayfa.getRange(sayfa.getLastRow() + 1, 1, yeni.length, 6).setNumberFormat('@').setValues(yeni);
+      SpreadsheetApp.flush();
+    }
+    if (isaret) onbellek.putAll(isaretler, 7200);
+    return durum;
+  } finally { kilit.releaseLock(); }
 }
 
 // Kayıt formu yanıtlarında numarayı arar (yalnızca okur)
