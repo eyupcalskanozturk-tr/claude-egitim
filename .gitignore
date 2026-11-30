@@ -3,6 +3,5 @@ test-results/
 playwright-report/
 onizleme-*.png
 
-# Katılım belgeleri: isim listeleri ve üretilen PDF'ler kişisel veri, yayına gitmez
-sertifika/cikti/
-sertifika/listeler/
+# Katılım belgeleri: tasarım, isim listeleri ve PDF'ler yalnızca yerelde durur, yayına gitmez
+sertifika/
