@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Yoklama ekranı · Genç Kızılay ÇOMÜ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../ortak/css/fontlar.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; background: #FBF8F1; color: #22205A; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 5vw; padding: 5vh 5vw; }
+    #karekod { height: min(80vh, 46vw); width: auto; background: #fff; padding: 2vh; border-radius: 2vh; display: block; }
+    h1 { font-family: 'Fraunces', Georgia, serif; font-size: min(11vh, 6.4vw); line-height: 1; margin: 0 0 4vh; }
+    ol { margin: 0 0 5vh; padding-left: 1.3em; font-size: min(4.6vh, 2.7vw); line-height: 1.45; }
+    .kod-baslik { font-size: min(3.4vh, 2vw); color: #5C5A6E; }
+    #kod-goster { font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: min(22vh, 13vw); line-height: 1.05; letter-spacing: 0.08em; color: #C8102E; }
+    #kod-goster.bos { color: #D5D0DF; }
+    #kod-gir { position: fixed; right: 2vw; bottom: 2vh; width: 130px; padding: 8px 10px; font: inherit; font-size: 16px; color: #5C5A6E; background: transparent; border: 1px dashed #B9B5CC; border-radius: 8px; text-align: center; }
+  </style>
+</head>
+<body>
+  <img id="karekod" src="karekod.svg" alt="Yoklama sayfasının karekodu">
+  <div>
+    <h1>Yoklama</h1>
+    <ol><li>Karekodu telefonunla okut</li><li>Öğrenci numaranı yaz</li><li>Ders kodunu gir</li></ol>
+    <div class="kod-baslik">Ders kodu</div>
+    <div id="kod-goster" class="bos">••••</div>
+  </div>
+  <input id="kod-gir" inputmode="numeric" maxlength="4" placeholder="kodu yaz" autocomplete="off" aria-label="Ders kodunu ekrana yaz">
+  <script>
+    // Kod yalnızca ekrana yazılır; hiçbir yere kaydedilmez ve gönderilmez.
+    document.getElementById('kod-gir').addEventListener('input', function () {
+      var k = this.value.replace(/\D/g, '').slice(0, 4), g = document.getElementById('kod-goster');
+      g.textContent = k || '••••';
+      g.classList.toggle('bos', !k);
+      if (k.length === 4) this.blur();
+    });
+  </script>
+</body>
+</html>

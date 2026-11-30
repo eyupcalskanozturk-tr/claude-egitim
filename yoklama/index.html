@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Yoklama · Genç Kızılay ÇOMÜ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../ortak/css/fontlar.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #FBF8F1; color: #22205A; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; line-height: 1.5; }
+    main { max-width: 440px; margin: 0 auto; padding: 28px 20px 40px; }
+    .logolar { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+    .logolar img { height: 72px; width: auto; mix-blend-mode: multiply; }
+    h1 { font-family: 'Fraunces', Georgia, serif; font-size: 38px; line-height: 1.1; margin: 0 0 4px; }
+    .alt { margin: 0 0 24px; font-size: 18px; color: #5C5A6E; }
+    label { display: block; font-weight: 700; margin: 16px 0 6px; }
+    input { width: 100%; height: 58px; padding: 0 16px; font: inherit; font-size: 22px; color: inherit; background: #fff; border: 2px solid #B9B5CC; border-radius: 12px; }
+    input:focus { outline: 3px solid #D97757; outline-offset: 1px; border-color: #D97757; }
+    #kod { letter-spacing: 0.4em; font-weight: 700; }
+    button { width: 100%; height: 62px; margin-top: 24px; font: inherit; font-size: 20px; font-weight: 700; color: #fff; background: #C8102E; border: 0; border-radius: 12px; cursor: pointer; }
+    button:disabled { background: #8E8BA6; cursor: wait; }
+    button:focus-visible { outline: 3px solid #22205A; outline-offset: 2px; }
+    #sonuc { margin-top: 20px; padding: 18px; border-radius: 12px; font-size: 18px; font-weight: 600; }
+    #sonuc:empty { display: none; }
+    #sonuc.iyi { background: #E3F3E5; color: #1C5226; font-size: 24px; text-align: center; padding: 40px 18px; }
+    #sonuc.uyari { background: #FDECE6; color: #7D2A0F; }
+    .gizlilik { margin-top: 28px; font-size: 14px; color: #5C5A6E; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="logolar"><img src="../gorseller/logolar/genc-kizilay-comu.png" alt="Genç Kızılay ÇOMÜ"><img src="../gorseller/logolar/tbmyo.png" alt="Teknik Bilimler MYO"></div>
+    <h1>Yoklama</h1>
+    <p class="alt">Claude ile Tanışma</p>
+    <form id="form" novalidate autocomplete="off">
+      <label for="no">Öğrenci numaran</label>
+      <input id="no" inputmode="numeric" maxlength="12" required>
+      <label for="kod">Tahtadaki 4 haneli ders kodu</label>
+      <input id="kod" inputmode="numeric" maxlength="4" required>
+      <div id="ad-alani" hidden>
+        <label for="ad">Adın ve soyadın</label>
+        <input id="ad" maxlength="60" autocapitalize="words">
+      </div>
+      <button id="gonder" type="submit">Buradayım</button>
+    </form>
+    <div id="sonuc" role="status" aria-live="polite"></div>
+    <p class="gizlilik">Numaran ve adın yalnızca yoklama ve katılım belgesi için Genç Kızılay ÇOMÜ Eğitim Birimi'nin kayıt tablosuna yazılır. Bu sayfada saklanmaz.</p>
+  </main>
+  <script src="ayar.js"></script>
+  <script>
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var adres = window.YOKLAMA_ADRESI;
+      function soyle(metin, iyi) { $('sonuc').className = iyi ? 'iyi' : 'uyari'; $('sonuc').textContent = metin; }
+      if (!adres) { $('form').hidden = true; soyle('Yoklama henüz hazır değil. Elini kaldır, yardımcı olalım.'); return; }
+
+      var MESAJ = {
+        kod_yanlis: 'Ders kodu yanlış. Tahtadaki 4 haneli kodu kontrol edip tekrar dene.',
+        kapali: 'Yoklama şu an açık değil. Ders sırasında tekrar dene.',
+        cok_deneme: 'Çok fazla yanlış deneme oldu. Elini kaldır, seni listeye biz ekleyelim.',
+        no_gecersiz: 'Öğrenci numaranı kontrol et, yalnızca rakam olmalı.',
+        ad_gerekli: 'Bu numara kayıt listesinde yok. Adını ve soyadını yazıp tekrar gönder.',
+        ad_gecersiz: 'Adını ve soyadını yalnızca harflerle yaz.',
+      };
+      function bitti(metin) { $('form').hidden = true; soyle(metin, true); }
+
+      $('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var no = $('no').value.replace(/\s/g, ''), kod = $('kod').value.trim(), ad = $('ad').value.trim();
+        if (!/^\d{6,12}$/.test(no)) { soyle(MESAJ.no_gecersiz); $('no').focus(); return; }
+        if (!/^\d{4}$/.test(kod)) { soyle('Tahtadaki 4 haneli ders kodunu yaz.'); $('kod').focus(); return; }
+        if (!$('ad-alani').hidden && ad.length < 3) { soyle('Adını ve soyadını yaz.'); $('ad').focus(); return; }
+        var dugme = $('gonder'), kes = new AbortController(), sayac = setTimeout(function () { kes.abort(); }, 35000);
+        dugme.disabled = true; dugme.textContent = 'Gönderiliyor…'; soyle('');
+        // Düz metin gövde: tarayıcı ön kontrol isteği göndermez (Apps Script onu yanıtlamaz)
+        fetch(adres, { method: 'POST', body: JSON.stringify({ no: no, kod: kod, ad: ad }), signal: kes.signal })
+          .then(function (r) { return r.json(); })
+          .then(function (y) {
+            if (y.durum === 'tamam') bitti('Hoş geldin ' + y.ad + ', yoklaman alındı ✅');
+            else if (y.durum === 'zaten') bitti('Yoklaman zaten alınmış ✅');
+            else {
+              if (y.durum === 'ad_gerekli' || y.durum === 'ad_gecersiz') { $('ad-alani').hidden = false; $('ad').focus(); }
+              soyle(MESAJ[y.durum] || 'Bir sorun oldu. Tekrar dene, olmazsa elini kaldır.');
+            }
+          })
+          .catch(function () { soyle('Sunucuya ulaşılamadı, yoklaman alınmamış olabilir. Bağlantını kontrol edip tekrar dene.'); })
+          .then(function () { clearTimeout(sayac); dugme.disabled = false; dugme.textContent = 'Buradayım'; });
+      });
+    })();
+  </script>
+</body>
+</html>
