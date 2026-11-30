@@ -81,32 +81,33 @@ function yoklamaAl(v) {
   if (!/^\d{6,12}$/.test(no)) return { durum: 'no_gecersiz' };
   if (!acikMi()) return { durum: 'kapali' };
 
-  var kilit = LockService.getScriptLock();
-  kilit.waitLock(20000);
-  try {
-    var p = ozellikler(), tur = p.getProperty('TUR'), onbellek = CacheService.getScriptCache(), anahtar = 'd' + tur + '_' + no;
-    var deneme = Number(onbellek.get(anahtar) || 0);
-    if (deneme >= DENEME_SINIRI) return { durum: 'cok_deneme' };
-    // Kod doğru değilse kayıtlı/kayıtsız ayrımı yapılmaz: dışarıdan numara sorgulanamaz
-    if (String(v.kod || '').trim() !== p.getProperty('KOD')) {
-      onbellek.put(anahtar, String(deneme + 1), 3600);
-      return { durum: 'kod_yanlis' };
-    }
-    var sayfa = yoklamaSayfasi();
-    var var_mi = sayfa.getDataRange().getDisplayValues().some(function (r) { return r[2] === no && r[5] === tur; });
-    if (var_mi) return { durum: 'zaten' };
+  // Ortak kilit yok: 36 kişi aynı anda gönderince sırada beklemesin. Satır, bölünmez appendRow ile eklenir.
+  var p = ozellikler(), tur = p.getProperty('TUR'), onbellek = CacheService.getScriptCache(), anahtar = tur + '_' + no;
+  var deneme = Number(onbellek.get('d' + anahtar) || 0);
+  if (deneme >= DENEME_SINIRI) return { durum: 'cok_deneme' };
+  // Kod doğru değilse kayıtlı/kayıtsız ayrımı yapılmaz: dışarıdan numara sorgulanamaz
+  if (String(v.kod || '').trim() !== p.getProperty('KOD')) {
+    onbellek.put('d' + anahtar, String(deneme + 1), 3600);
+    return { durum: 'kod_yanlis' };
+  }
+  if (onbellek.get('g' + anahtar)) return { durum: 'zaten' };
+  var sayfa = yoklamaSayfasi();
+  var var_mi = sayfa.getDataRange().getDisplayValues().some(function (r) { return r[2] === no && r[5] === tur; });
+  if (var_mi) return { durum: 'zaten' };
 
-    var ad = kayitliAd(no), kayit = 'Kayıtlı';
-    if (!ad) {
-      kayit = 'Kayıtsız';
-      ad = String(v.ad || '').replace(/\s+/g, ' ').trim();
-      if (!ad) return { durum: 'ad_gerekli' };
-      if (!/^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž'’. -]{3,60}$/.test(ad) || !/^[A-Za-zÀ-ž]/.test(ad)) return { durum: 'ad_gecersiz' };
-    }
-    var simdi = new Date(), tz = Session.getScriptTimeZone();
-    sayfa.appendRow([Utilities.formatDate(simdi, tz, 'HH:mm:ss'), ad, no, kayit, Utilities.formatDate(simdi, tz, 'dd.MM.yyyy'), tur]);
-    return { durum: 'tamam', ad: ad.split(' ')[0] };
-  } finally { kilit.releaseLock(); }
+  var ad = kayitliAd(no), kayit = 'Kayıtlı';
+  if (!ad) {
+    kayit = 'Kayıtsız';
+    ad = String(v.ad || '').replace(/\s+/g, ' ').trim();
+    if (!ad) return { durum: 'ad_gerekli' };
+    if (!/^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž'’. -]{3,60}$/.test(ad) || !/^[A-Za-zÀ-ž]/.test(ad)) return { durum: 'ad_gecersiz' };
+  }
+  var simdi = new Date(), tz = Session.getScriptTimeZone();
+  // Baştaki ' hücreyi metin yapar: appendRow yoksa 000000001'i 1'e çeviriyor, formülleri çalıştırıyor
+  sayfa.appendRow([Utilities.formatDate(simdi, tz, 'HH:mm:ss'), ad, no, kayit, Utilities.formatDate(simdi, tz, 'dd.MM.yyyy'), tur]
+    .map(function (h) { return "'" + h; }));
+  onbellek.put('g' + anahtar, '1', 7200);
+  return { durum: 'tamam', ad: ad.split(' ')[0] };
 }
 
 // Kayıt formu yanıtlarında numarayı arar (yalnızca okur)

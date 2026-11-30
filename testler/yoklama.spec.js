@@ -10,21 +10,32 @@ function ortam() {
   };
   const sayfaYap = (ad) => ({
     getDataRange: () => ({ getDisplayValues: () => sayfalar[ad].map((r) => r.map(String)) }),
-    appendRow: (r) => sayfalar[ad].push(r),
-    setFrozenRows() {}, getRange: () => ({ setNumberFormat() { return this; }, setFontWeight() { return this; } }),
+    // Gerçek appendRow metin biçimini yok sayar: "000000001" → 1
+    // Baştaki kesme işareti hücreyi metin yapar ve görünmez
+    appendRow: (r) => { if (sayfalar[ad].length) olay.push('ekle'); sayfalar[ad].push(r.map((h) => (String(h).startsWith("'") ? h.slice(1) : /^\d+$/.test(h) ? Number(h) : h))); },
+    getLastRow: () => sayfalar[ad].length,
+    setFrozenRows() {},
+    getRange: (satir) => {
+      let metin = false;
+      return {
+        setNumberFormat(b) { metin = b === '@'; return this; }, setFontWeight() { return this; },
+        setValues(v) { sayfalar[ad][satir - 1] = v[0].map((h) => (!metin && /^\d+$/.test(h) ? Number(h) : h)); olay.push('yaz'); return this; },
+      };
+    },
   });
-  const ozellik = {}, onbellek = {}, uyari = [];
+  const ozellik = {}, onbellek = {}, uyari = [], olay = [];
   let simdi = new Date('2026-12-01T13:00:00Z').getTime();
   class Tarih extends Date { constructor(...a) { if (a.length) super(...a); else super(simdi); } static now() { return simdi; } }
   const g = {
     Date: Tarih, Math, JSON, String, Number, RegExp, parseInt,
     SpreadsheetApp: {
+      flush: () => olay.push('isle'),
       getActive: () => ({ getSheetByName: (ad) => (sayfalar[ad] ? sayfaYap(ad) : null), insertSheet: (ad) => { sayfalar[ad] = []; return sayfaYap(ad); }, getSheets: () => Object.keys(sayfalar).map((a) => ({ ...sayfaYap(a), getName: () => a })) }),
       getUi: () => ({ alert: (...a) => uyari.push(a.join(' | ')), createMenu: () => { const m = { addItem: () => m, addSeparator: () => m, addToUi() {} }; return m; } }),
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ozellik[k] ?? null, setProperty: (k, v) => { ozellik[k] = String(v); }, setProperties: (o) => { for (const k in o) ozellik[k] = String(o[k]); }, deleteProperty: (k) => { delete ozellik[k]; } }) },
     CacheService: { getScriptCache: () => ({ get: (k) => onbellek[k] ?? null, put: (k, v) => { onbellek[k] = String(v); } }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() { olay.push('kilit'); }, releaseLock() { olay.push('birak'); } }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
     Utilities: { getUuid: () => '7c9e6679-7425-40de-944b-e07fc1f90ae7', formatDate: () => '16:00' },
     Session: { getScriptTimeZone: () => 'Europe/Istanbul' },
@@ -32,7 +43,7 @@ function ortam() {
   vm.createContext(g);
   vm.runInContext(readFileSync('scripts/yoklama-apps-script.gs', 'utf8'), g);
   return {
-    g, sayfalar, ozellik, uyari, ilerlet: (dk) => { simdi += dk * 60000; },
+    g, sayfalar, ozellik, uyari, olay, ilerlet: (dk) => { simdi += dk * 60000; },
     gonder: (v) => JSON.parse(g.doPost({ postData: { contents: typeof v === 'string' ? v : JSON.stringify(v) } }).t),
     ac: () => { g.yoklamaAc(); return ozellik.KOD; },
   };
@@ -67,6 +78,34 @@ test.describe('tablo betiği', () => {
     const n = o.sayfalar.Yoklama.length;
     expect(o.gonder({ no: '240000002', kod }).durum).toBe('zaten');
     expect(o.sayfalar.Yoklama.length).toBe(n);
+  });
+
+  test('kayıt tek ve bölünmez bir ekleme ile yazılır, ortak kilit beklemez', () => {
+    const o = ortam(), kod = o.ac();
+    o.olay.length = 0;
+    expect(o.gonder({ no: '240000001', kod }).durum).toBe('tamam');
+    expect(o.olay).toEqual(['ekle']);
+  });
+
+  test('tablo okunmadan önce gelen ikinci gönderim de önbellekten tanınır', () => {
+    const o = ortam(), kod = o.ac();
+    o.gonder({ no: '240000001', kod });
+    o.sayfalar.Yoklama.length = 1; // tablo henüz güncellenmemiş gibi
+    expect(o.gonder({ no: '240000001', kod }).durum).toBe('zaten');
+  });
+
+  test('yoklama açıkken kayıt olan kişi de listede bulunur', () => {
+    const o = ortam(), kod = o.ac();
+    o.gonder({ no: '240000001', kod });
+    o.sayfalar['Form Yanıtları 1'].push(['x', 'Yeni Kişi', '240000003', 'C']);
+    expect(o.gonder({ no: '240000003', kod })).toEqual({ durum: 'tamam', ad: 'Yeni' });
+  });
+
+  test('sıfırla başlayan numara bozulmadan yazılır ve tekrarı tanınır', () => {
+    const o = ortam(), kod = o.ac();
+    expect(o.gonder({ no: '000000001', kod, ad: 'Deneme Kaydı' }).durum).toBe('tamam');
+    expect(o.sayfalar.Yoklama.at(-1)[2]).toBe('000000001');
+    expect(o.gonder({ no: '000000001', kod }).durum).toBe('zaten');
   });
 
   test('yanlış kod reddedilir, 5 denemeden sonra doğru kod da kabul edilmez', () => {
@@ -161,13 +200,36 @@ test.describe('telefon sayfası', () => {
     });
   }
 
-  test('bağlantı koparsa "alındı" demez, tekrar denenebilir', async ({ page }) => {
-    await ac(page, (n) => (n === 1 ? 'kopuk' : { durum: 'tamam', ad: 'Ayşe' }));
+  for (const [ad, bozuk] of [['bağlantı koparsa', 'kopuk'], ['sunucu "hata" derse', { durum: 'hata' }]]) {
+    test(`${ad} kendiliğinden yeniden dener ve sonucu söyler`, async ({ page }) => {
+      const istekler = await ac(page, (n) => (n < 3 ? bozuk : { durum: 'tamam', ad: 'Ayşe' }));
+      await page.evaluate(() => { window.YOKLAMA_BEKLE = 20; });
+      await doldur(page);
+      await expect(page.locator('#sonuc')).toContainText('Hoş geldin Ayşe');
+      expect(istekler).toHaveLength(3);
+    });
+
+    test(`${ad} ve düzelmezse "alındı" demez, elle tekrar denenebilir`, async ({ page }) => {
+      let bozukMu = true;
+      const istekler = await ac(page, () => (bozukMu ? bozuk : { durum: 'zaten' }));
+      await page.evaluate(() => { window.YOKLAMA_BEKLE = 20; });
+      await doldur(page);
+      await expect(page.locator('#gonder')).toBeEnabled();
+      await expect(page.locator('#sonuc')).toContainText('alınmamış olabilir');
+      expect(istekler).toHaveLength(4);
+      bozukMu = false;
+      await page.click('#gonder');
+      await expect(page.locator('#sonuc')).toContainText('zaten alınmış');
+    });
+  }
+
+  test('yanlış kodda kendiliğinden yeniden denemez (deneme hakkı yanmasın)', async ({ page }) => {
+    const istekler = await ac(page, { durum: 'kod_yanlis' });
+    await page.evaluate(() => { window.YOKLAMA_BEKLE = 20; });
     await doldur(page);
-    await expect(page.locator('#sonuc')).toContainText('ulaşılamadı');
-    await expect(page.locator('#gonder')).toBeEnabled();
-    await page.click('#gonder');
-    await expect(page.locator('#sonuc')).toContainText('Hoş geldin');
+    await expect(page.locator('#sonuc')).toContainText('Ders kodu');
+    await page.waitForTimeout(300);
+    expect(istekler).toHaveLength(1);
   });
 
   test('sunucudan gelen ad HTML olarak çalışmaz', async ({ page }) => {

@@ -68,17 +68,31 @@
       };
       function bitti(metin) { $('form').hidden = true; soyle(metin, true); }
 
+      // Aynı anda çok kişi gönderince sunucu meşgul olabilir: 3 kez, artan ve rastgele aralıkla yeniden dener.
+      // Aynı numara iki kez yazılmadığı için yeniden denemek zararsızdır.
+      function gonder(veri, kacinci) {
+        var kes = new AbortController(), sayac = setTimeout(function () { kes.abort(); }, 30000);
+        // Düz metin gövde: tarayıcı ön kontrol isteği göndermez (Apps Script onu yanıtlamaz)
+        return fetch(adres, { method: 'POST', body: JSON.stringify(veri), signal: kes.signal })
+          .then(function (r) { return r.json(); })
+          .then(function (y) { if (!y || !y.durum || y.durum === 'hata') throw new Error('sunucu'); return y; })
+          .then(function (y) { clearTimeout(sayac); return y; }, function (hata) {
+            clearTimeout(sayac);
+            if (kacinci >= 3) throw hata;
+            var bekle = (window.YOKLAMA_BEKLE || 1500) * (kacinci + 1) * (0.6 + Math.random() * 0.8);
+            return new Promise(function (tamam) { setTimeout(tamam, bekle); }).then(function () { return gonder(veri, kacinci + 1); });
+          });
+      }
+
       $('form').addEventListener('submit', function (e) {
         e.preventDefault();
         var no = $('no').value.replace(/\s/g, ''), kod = $('kod').value.trim(), ad = $('ad').value.trim();
         if (!/^\d{6,12}$/.test(no)) { soyle(MESAJ.no_gecersiz); $('no').focus(); return; }
         if (!/^\d{4}$/.test(kod)) { soyle('Tahtadaki 4 haneli ders kodunu yaz.'); $('kod').focus(); return; }
         if (!$('ad-alani').hidden && ad.length < 3) { soyle('Adını ve soyadını yaz.'); $('ad').focus(); return; }
-        var dugme = $('gonder'), kes = new AbortController(), sayac = setTimeout(function () { kes.abort(); }, 35000);
+        var dugme = $('gonder');
         dugme.disabled = true; dugme.textContent = 'Gönderiliyor…'; soyle('');
-        // Düz metin gövde: tarayıcı ön kontrol isteği göndermez (Apps Script onu yanıtlamaz)
-        fetch(adres, { method: 'POST', body: JSON.stringify({ no: no, kod: kod, ad: ad }), signal: kes.signal })
-          .then(function (r) { return r.json(); })
+        gonder({ no: no, kod: kod, ad: ad }, 0)
           .then(function (y) {
             if (y.durum === 'tamam') bitti('Hoş geldin ' + y.ad + ', yoklaman alındı ✅');
             else if (y.durum === 'zaten') bitti('Yoklaman zaten alınmış ✅');
@@ -88,7 +102,7 @@
             }
           })
           .catch(function () { soyle('Sunucuya ulaşılamadı, yoklaman alınmamış olabilir. Bağlantını kontrol edip tekrar dene.'); })
-          .then(function () { clearTimeout(sayac); dugme.disabled = false; dugme.textContent = 'Buradayım'; });
+          .then(function () { dugme.disabled = false; dugme.textContent = 'Buradayım'; });
       });
     })();
   </script>
