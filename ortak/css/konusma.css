@@ -53,6 +53,8 @@ main { max-width: 1140px; margin: 0 auto; padding: 18px 28px 150px; }
 .odak .cumle:not(.simdi) { opacity: 0.32; }
 .cumle.simdi { color: var(--metin); }
 .adim.yap, .adim.cevap, .adim.ipucu { display: flex; gap: 16px; align-items: baseline; font-size: calc(var(--yazi) * 0.76); line-height: 1.4; border-radius: 14px; padding: 14px 18px; }
+.adim.ozet { font-size: calc(var(--yazi) * 0.66); line-height: 1.35; border-radius: 14px; padding: 10px 18px; border: 2px dashed var(--cizgi); color: var(--soluk); }
+.adim.ozet > b { display: block; color: var(--turuncu); font-size: 0.8em; }
 .adim > p { margin: 0; }
 .adim > b { flex: none; min-width: 4.2em; font-size: 0.82em; }
 .adim.yap { background: rgba(232, 135, 95, 0.16); }

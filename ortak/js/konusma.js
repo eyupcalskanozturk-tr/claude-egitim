@@ -12,7 +12,7 @@
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   }
 
-  var ETIKET = { yap: 'Yap', cevap: 'Cevabı söyle', ipucu: 'İpucu' };
+  var ETIKET = { yap: 'Yap', cevap: 'Cevabı söyle', ipucu: 'İpucu', ozet: 'Görev ne? (okuma)' };
 
   // Her cümle ayrı satır: göz satır atlamasın, nefes yeri belli olsun
   function cumleler(metin) {

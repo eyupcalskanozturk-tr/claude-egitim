@@ -64,7 +64,7 @@ test('konuşma metni: tam cümleler, tek nefeste okunur (en fazla 22 kelime), ka
         if (n > 22) uzun.push(`${kart.no} (${n}): ${c}`);
       }
     }
-    if (toplam > 120) kalabalik.push(`${kart.no}: ${toplam}`);
+    if (toplam > (kart.etkinlik ? 150 : 120)) kalabalik.push(`${kart.no}: ${toplam}`);
   }
   expect(uzun).toEqual([]);
   expect(noktasiz).toEqual([]);
@@ -130,6 +130,32 @@ test('tempo: kronometre karta göre gerideyse söyler, kart değişse de ilerler
   await expect(page.locator('#tempo')).toContainText('zamanında');
   await page.evaluate(() => { location.hash = '#24'; });
   await expect(page.locator('#tempo')).toContainText('önde');
+});
+
+test('görev kartları anlaşılır: önce ne olduğu, sonra yapılacak adımlar, sonra yıldızın nasıl alınacağı', async ({ page }) => {
+  const sunum = await sunumOzeti(page);
+  const k = await kartlar(page);
+  const eksik = [];
+  k.forEach((kart, i) => {
+    if (!sunum[i].sizYapin) return;
+    const metin = kart.adimlar.filter((a) => a.tur === 'soyle').map((a) => a.metin).join(' ');
+    if (!kart.adimlar.some((a) => a.tur === 'ozet')) eksik.push(`${kart.no}: görev özeti`);
+    if (!/(gönderin|yazın|isteyin)/.test(metin)) eksik.push(`${kart.no}: yapılacak adım`);
+    if (!/(iseniz|siniz|uyorsa|iyorsa|ıyorsa|varsa|yoksa|tamamsa|zıtsa|duysanız|dıysanız|geldiyse|yazarsa|anlatırsa|gitmişse|isteyin)/.test(metin)) eksik.push(`${kart.no}: başarı ölçütü`);
+  });
+  expect(eksik).toEqual([]);
+  await page.goto('hafta-1/');
+  await hazirBekle(page);
+  const yonergesiz = await page.evaluate(() => [...document.querySelectorAll('section.siz-yapin')].filter((s) => !s.querySelector('h2 ~ p:not(.not-kutusu)')).map((s) => s.querySelector('h2').textContent));
+  expect(yonergesiz).toEqual([]);
+  // Adım numaraları sırayla ve eksiksiz; sayfada görünmez bozuk karakter yok
+  const adimlar = await page.evaluate(() => [...document.querySelectorAll('section.siz-yapin')].map((s) => [...s.querySelectorAll('h2 ~ p:not(.not-kutusu)')].map((x) => x.textContent).join(' ')));
+  for (const a of adimlar) {
+    expect(a).not.toMatch(/[\u0000-\u0008]/);
+    const no = [...a.matchAll(/(?:^|\s)([1-9])\.\s/g)].map((m) => Number(m[1]));
+    expect(no, a).toEqual(no.map((_, i) => i + 1));
+  }
+  expect(adimlar.filter((a) => /(^|\s)1\.\s/.test(a)).length).toBeGreaterThanOrEqual(14);
 });
 
 test('"Sıra sizde" kartları sayacı başlatmayı ve dolaşmayı hatırlatır', async ({ page }) => {
