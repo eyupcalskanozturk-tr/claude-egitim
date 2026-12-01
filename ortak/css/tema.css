@@ -233,3 +233,11 @@ html, body, .reveal-viewport {
 .siz-yapin .iki-sutun .istem { margin-bottom: 0; }
 .reveal .slides > section.siz-yapin .sayac-ekran { font-size: 120px; }
 .siz-yapin .kartlar { margin-bottom: 26px; gap: 32px; }
+
+/* ---------- Görev slaytları (60 dakikalık sürüm): başarı ölçütü ve sıkı yerleşim ---------- */
+.reveal .slides > section.siz-yapin .olcut { border-left-color: #7BC47F; background: rgba(123, 196, 127, 0.14); font-size: 34px; padding: 16px 28px; margin: 6px 0 14px; }
+.reveal .slides > section.siz-yapin .olcut strong { color: #9BE09F; }
+.reveal .slides > section.siz-yapin .sayac { margin-top: 8px; }
+.reveal .slides > section.siz-yapin .sayac-ekran { font-size: 96px; }
+.siz-yapin .cevap-kutusu { padding: 18px 32px; margin-bottom: 18px; color: var(--murekkep); }
+.siz-yapin .istem.kucuk { margin-bottom: 18px; }

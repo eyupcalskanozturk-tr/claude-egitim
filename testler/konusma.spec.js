@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { hazirBekle, hataTopla } from './yardimci.js';
+import { hazirBekle, hataTopla, kontrastOrani } from './yardimci.js';
 
 // Konuşma kartları: tablette okunacak, sunumla birebir eşleşen konuşma metni.
 
@@ -43,13 +43,85 @@ test('her slayt için bir kart var; numara, başlık, süre ve atlanabilir bilgi
   });
 });
 
-test('her kartta kelimesi kelimesine söylenecek metin var (en az 30 kelime)', async ({ page }) => {
+test('her kartta kelimesi kelimesine söylenecek metin var (en az 12 kelime)', async ({ page }) => {
   const k = await kartlar(page);
-  const kisa = k.filter((kart) => {
-    const kelime = kart.adimlar.filter((a) => a.tur === 'soyle').map((a) => a.metin).join(' ').split(/\s+/).filter(Boolean).length;
-    return kelime < 30;
-  }).map((kart) => kart.no);
+  const kisa = k.filter((kart) => kart.adimlar.filter((a) => a.tur === 'soyle').map((a) => a.metin).join(' ').split(/\s+/).filter(Boolean).length < 12).map((kart) => kart.no);
   expect(kisa).toEqual([]);
+});
+
+const cumleler = (metin) => metin.replace(/\*\*/g, '').split(/(?<=[.!?…])[”"']?\s+/).filter(Boolean);
+
+test('okunurluk: cümleler kısa (en fazla 16 kelime, ortalama 9), kart başına en fazla 110 kelime', async ({ page }) => {
+  const k = await kartlar(page);
+  const uzun = [], boylar = [], kalabalik = [];
+  for (const kart of k) {
+    let toplam = 0;
+    for (const a of kart.adimlar.filter((x) => x.tur === 'soyle')) for (const c of cumleler(a.metin)) {
+      const n = c.split(/\s+/).length; boylar.push(n); toplam += n;
+      if (n > 16) uzun.push(`${kart.no} (${n}): ${c}`);
+    }
+    if (toplam > 110) kalabalik.push(`${kart.no}: ${toplam}`);
+  }
+  expect(uzun).toEqual([]);
+  expect(kalabalik).toEqual([]);
+  expect(boylar.reduce((t, n) => t + n, 0) / boylar.length).toBeLessThanOrEqual(9);
+});
+
+test('okunurluk: doldurulmamış yer tutucu kalmadı (masa asistanları dışında)', async ({ page }) => {
+  const k = await kartlar(page);
+  const kalan = k.flatMap((kart) => kart.adimlar.filter((a) => /\[[^\]]*(yaz|söyle)[^\]]*\]/.test(a.metin)).map(() => kart.no));
+  expect(kalan.filter((no) => no !== 1)).toEqual([]);
+});
+
+test('okunurluk: her cümle ayrı satırda, yazı varsayılan olarak en az 32px ve kontrast en az 10:1', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto('hafta-1/konusma.html#6');
+  const beklenen = cumleler((await page.evaluate(() => window.KONUSMA[5].adimlar.filter((a) => a.tur === 'soyle').map((a) => a.metin).join(' '))));
+  const s = page.locator('.adim.soyle .cumle');
+  await expect(s).toHaveCount(beklenen.length);
+  const r = await s.first().evaluate((e) => ({ boy: parseFloat(getComputedStyle(e).fontSize), gorunum: getComputedStyle(e).display, satir: parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize), renk: getComputedStyle(e).color, zemin: getComputedStyle(document.body).backgroundColor }));
+  expect(r.boy).toBeGreaterThanOrEqual(32);
+  expect(r.gorunum).toBe('block');
+  expect(r.satir).toBeGreaterThanOrEqual(1.4);
+  expect(kontrastOrani(r.renk, r.zemin)).toBeGreaterThanOrEqual(10);
+});
+
+test('dokunulan cümle öne çıkar, diğerleri soluklaşır; kart değişince sıfırlanır', async ({ page }) => {
+  await page.goto('hafta-1/konusma.html#6');
+  const c = page.locator('.adim.soyle .cumle');
+  await c.nth(1).click();
+  await expect(c.nth(1)).toHaveClass(/simdi/);
+  expect(Number(await c.nth(2).evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(1);
+  expect(await c.nth(1).evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+  await page.locator('#ileri').click();
+  await expect(page.locator('.cumle.simdi')).toHaveCount(0);
+});
+
+test('yatay tablette kartın görünmeyen kısmı varsa ileri önce onu gösterir, sonra kart değişir', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto('hafta-1/konusma.html#24');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('#devam')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#kart-no')).toHaveText('24');
+  await expect(page.locator('.adim.yap').first()).toBeInViewport();
+  for (let i = 0; i < 4 && (await page.locator('#kart-no').textContent()) === '24'; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#kart-no')).toHaveText('25');
+  await expect(page.locator('#devam')).toBeHidden();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('tempo: kronometre karta göre gerideyse söyler, kart değişse de ilerler', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-01T12:30:00Z') });
+  await page.goto('hafta-1/konusma.html#1');
+  await expect(page.locator('#tempo')).toBeEmpty();
+  await page.locator('#saat').click();
+  await page.clock.runFor(9 * 60 * 1000);
+  await expect(page.locator('#tempo')).toContainText('8 dk geride');
+  await page.evaluate(() => { location.hash = '#11'; });
+  await expect(page.locator('#tempo')).toContainText('zamanında');
+  await page.evaluate(() => { location.hash = '#24'; });
+  await expect(page.locator('#tempo')).toContainText('önde');
 });
 
 test('"Sıra sizde" kartları sayacı başlatmayı ve dolaşmayı hatırlatır', async ({ page }) => {
@@ -79,7 +151,7 @@ test('ileri/geri düğmeleri ve klavye okları kartlar arasında gezer', async (
   await expect(page.locator('#kart-no')).toHaveText('3');
   await page.locator('#geri').click();
   await expect(page.locator('#kart-no')).toHaveText('2');
-  await expect(page.locator('#siradaki')).toContainText('Bugün ne yapacağız?');
+  await expect(page.locator('#siradaki')).toContainText('Atölye kuralları');
 });
 
 test('adresle (#12) doğrudan karta gidilir, listeden kart seçilir', async ({ page }) => {
@@ -102,10 +174,28 @@ test('yazı büyütme düğmesi metni büyütür', async ({ page }) => {
 for (const [ad, g, y] of [['dikey tablet', 820, 1180], ['yatay tablet', 1180, 820], ['telefon', 390, 844]]) {
   test(`${ad}: yatay kaydırma yok, gezinme düğmeleri ekranda`, async ({ page }) => {
     await page.setViewportSize({ width: g, height: y });
-    await page.goto('hafta-1/konusma.html#47');
+    await page.goto('hafta-1/konusma.html#41');
     const tasma = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(tasma).toBeLessThanOrEqual(0);
     await expect(page.locator('#ileri')).toBeInViewport();
     await expect(page.locator('#geri')).toBeInViewport();
   });
 }
+
+test('istem kopyalama sayfası sunumdaki bütün görev istemlerini gösterir ve kopyalar', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('hafta-1/');
+  await hazirBekle(page);
+  const beklenen = await page.evaluate(() => [...document.querySelectorAll('section.siz-yapin')].map((s) => [s.querySelector('h2').textContent.trim(), ...[...s.querySelectorAll('.istem')].map((i) => i.textContent.trim())]));
+  const hatalar = hataTopla(page);
+  await page.goto('hafta-1/istemler.html');
+  await expect(page.locator('.gorev')).toHaveCount(beklenen.length);
+  const gercek = await page.locator('.gorev').evaluateAll((g) => g.map((x) => [x.querySelector('h2').dataset.baslik, ...[...x.querySelectorAll('.metin')].map((m) => m.textContent.trim())]));
+  expect(gercek).toEqual(beklenen);
+  await page.locator('.kopyala').first().click();
+  await expect(page.locator('.kopyala').first()).toHaveText('Kopyalandı');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(beklenen[0][1]);
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(hatalar).toEqual([]);
+});

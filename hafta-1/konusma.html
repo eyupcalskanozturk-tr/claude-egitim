@@ -13,12 +13,13 @@
 <body>
   <header class="ust">
     <div class="ust-satir">
-      <div class="no"><b id="kart-no">1</b><span id="kart-toplam">/ 65</span></div>
+      <div class="no"><b id="kart-no">1</b><span id="kart-toplam">/ 46</span></div>
       <div class="baslik-alan">
         <h1 id="kart-baslik">Claude ile Tanışma</h1>
         <div class="meta" id="kart-meta"></div>
       </div>
       <div class="araclar">
+        <span id="tempo" aria-live="polite"></span>
         <button class="arac" id="saat" type="button" title="Kronometreyi başlat/durdur">00:00</button>
         <button class="arac" id="yazi-kucult" type="button" aria-label="Yazıyı küçült">A−</button>
         <button class="arac" id="yazi-buyut" type="button" aria-label="Yazıyı büyüt">A+</button>
@@ -26,9 +27,12 @@
         <button class="arac" id="liste-ac" type="button" aria-label="Slayt listesi">☰</button>
       </div>
     </div>
+    <div class="ilerleme"><i id="cubuk"></i></div>
   </header>
 
   <main id="kart-icerik" aria-live="polite"></main>
+
+  <div id="devam" hidden>Devamı aşağıda ▾</div>
 
   <nav class="alt">
     <button class="git" id="geri" type="button" aria-label="Önceki kart">◀</button>

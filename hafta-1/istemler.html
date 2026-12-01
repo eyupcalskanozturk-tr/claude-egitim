@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Görev istemleri · Claude ile Tanışma</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../ortak/css/fontlar.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #FBF8F1; color: #22205A; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; line-height: 1.5; }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+    h1 { font-family: 'Fraunces', Georgia, serif; font-size: 40px; line-height: 1.1; margin: 0 0 8px; }
+    .alt { margin: 0 0 28px; font-size: 18px; color: #5C5A6E; }
+    .gorev { background: #fff; border: 2px solid #22205A; border-radius: 12px; padding: 18px 22px 22px; margin-bottom: 18px; }
+    h2 { font-family: 'Fraunces', Georgia, serif; font-size: 24px; margin: 0 0 4px; }
+    h2 small { display: block; font: 700 15px 'Plus Jakarta Sans', sans-serif; color: #A8492B; }
+    .olcut { margin: 0 0 12px; font-size: 16px; color: #2F5A2C; }
+    .satir { display: flex; gap: 14px; align-items: flex-start; background: #F4F1E8; border-radius: 8px; padding: 14px 16px; margin-top: 10px; }
+    .metin { flex: 1; min-width: 0; font-size: 18px; overflow-wrap: anywhere; }
+    .kopyala { flex: none; font: 700 16px 'Plus Jakarta Sans', sans-serif; color: #fff; background: #C8102E; border: 0; border-radius: 8px; padding: 12px 18px; cursor: pointer; min-width: 120px; }
+    .kopyala.oldu { background: #2F6B33; }
+    @media (max-width: 560px) { .satir { flex-direction: column; } .kopyala { width: 100%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Görev istemleri</h1>
+    <p class="alt">Kopyala, Claude'a yapıştır. Kişisel veri içeren metinleri göndermeden önce temizle.</p>
+    <div id="liste">Yükleniyor…</div>
+  </main>
+  <script>
+    fetch('./index.html').then(function (r) { return r.text(); }).then(function (html) {
+      var belge = new DOMParser().parseFromString(html, 'text/html'), liste = document.getElementById('liste');
+      liste.textContent = '';
+      belge.querySelectorAll('section.siz-yapin').forEach(function (s) {
+        var kutu = document.createElement('section'), h = document.createElement('h2'), k = document.createElement('small'), o = document.createElement('p');
+        kutu.className = 'gorev';
+        k.textContent = s.querySelector('.etiket').textContent.trim();
+        h.dataset.baslik = s.querySelector('h2').textContent.trim();
+        h.append(k, h.dataset.baslik);
+        o.className = 'olcut'; o.textContent = s.querySelector('.olcut').textContent.trim();
+        kutu.append(h, o);
+        s.querySelectorAll('.istem').forEach(function (i) {
+          var satir = document.createElement('div'), m = document.createElement('div'), d = document.createElement('button'), metin = i.textContent.trim();
+          satir.className = 'satir'; m.className = 'metin'; m.textContent = metin; satir.append(m);
+          if (metin.charAt(0) !== '(') { // parantezli olanlar yönerge, istemi katılımcı yazar
+            d.className = 'kopyala'; d.type = 'button'; d.textContent = 'Kopyala';
+            d.addEventListener('click', function () {
+              navigator.clipboard.writeText(metin).then(function () { d.textContent = 'Kopyalandı'; d.classList.add('oldu'); }, function () {
+                var a = document.createRange(); a.selectNodeContents(m); getSelection().removeAllRanges(); getSelection().addRange(a); d.textContent = 'Ctrl+C ile al';
+              });
+            });
+            satir.append(d);
+          }
+          kutu.append(satir);
+        });
+        liste.append(kutu);
+      });
+    }).catch(function () { document.getElementById('liste').textContent = 'İstemler yüklenemedi. Perdeden yazabilirsin.'; });
+  </script>
+</body>
+</html>

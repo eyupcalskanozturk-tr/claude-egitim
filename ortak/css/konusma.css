@@ -3,12 +3,13 @@
   --zemin: #121320;
   --yuzey: #1C1E2E;
   --cizgi: #2E3148;
-  --metin: #F2F0EA;
+  --metin: #FFFFFF;
   --soluk: #A9ABBE;
   --turuncu: #E8875F;
   --kirmizi: #FF5A5F;
   --yesil: #7BC47F;
-  --yazi: 27px;
+  --vurgu: #FFB38A;
+  --yazi: 34px;
   --govde-font: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
   --baslik-font: 'Fraunces', Georgia, serif;
 }
@@ -20,7 +21,8 @@
   --soluk: #5C5A6E;
   --turuncu: #C15F3C;
   --kirmizi: #C8102E;
-  --yesil: #3E6B3B;
+  --yesil: #2F5A2C;
+  --vurgu: #B23A12;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--zemin); color: var(--metin); font-family: var(--govde-font); -webkit-text-size-adjust: 100%; }
@@ -43,18 +45,34 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #saat.calisiyor { border-color: var(--turuncu); color: var(--turuncu); }
 
 /* ---------- Kart içeriği ---------- */
-main { max-width: 900px; margin: 0 auto; padding: 22px 20px 150px; }
-.adim { margin: 0 0 18px; line-height: 1.55; }
-.adim.soyle { font-size: var(--yazi); }
-.adim.soyle::before { content: "🗣"; margin-right: 10px; font-size: 0.8em; }
-.adim.yap, .adim.cevap, .adim.ipucu { font-size: calc(var(--yazi) * 0.78); border-radius: 14px; padding: 12px 16px; border-left: 6px solid; }
-.adim.yap { background: rgba(232, 135, 95, 0.12); border-color: var(--turuncu); }
-.adim.yap::before { content: "▶ Yap: "; font-weight: 700; color: var(--turuncu); }
-.adim.cevap { background: rgba(123, 196, 127, 0.13); border-color: var(--yesil); }
-.adim.cevap::before { content: "✓ Cevap: "; font-weight: 700; color: var(--yesil); }
-.adim.ipucu { background: var(--yuzey); border-color: var(--cizgi); color: var(--soluk); }
-.adim.ipucu::before { content: "💡 "; }
-.adim strong { color: var(--turuncu); }
+main { max-width: 1000px; margin: 0 auto; padding: 18px 28px 150px; }
+.adim { margin: 0 0 15px; }
+/* Okunacak metin: her cümle ayrı satır, büyük, geniş aralıklı */
+.adim.soyle { font-size: var(--yazi); padding-left: 22px; border-left: 5px solid var(--cizgi); }
+.cumle { display: block; font-size: var(--yazi); line-height: 1.4; font-weight: 600; letter-spacing: 0.005em; word-spacing: 0.06em; padding: 3px 0; cursor: pointer; transition: opacity 0.15s; }
+.odak .cumle:not(.simdi) { opacity: 0.32; }
+.cumle.simdi { color: var(--metin); }
+.adim.yap, .adim.cevap, .adim.ipucu { display: flex; gap: 16px; align-items: baseline; font-size: calc(var(--yazi) * 0.76); line-height: 1.4; border-radius: 14px; padding: 14px 18px; }
+.adim > p { margin: 0; }
+.adim > b { flex: none; min-width: 4.2em; font-size: 0.82em; }
+.adim.yap { background: rgba(232, 135, 95, 0.16); }
+.adim.yap > b { color: var(--turuncu); }
+.adim.cevap { background: rgba(123, 196, 127, 0.17); }
+.adim.cevap > b { color: var(--yesil); }
+.adim.ipucu { background: var(--yuzey); color: var(--soluk); }
+.adim strong { color: var(--vurgu); font-weight: 700; }
+
+#devam { position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%); z-index: 4; background: var(--turuncu); color: #1A1A1A; font-size: 18px; font-weight: 700; padding: 8px 20px; border-radius: 999px; pointer-events: none; }
+#devam[hidden] { display: none; }
+
+/* ---------- İlerleme ve tempo ---------- */
+.ilerleme { height: 4px; background: var(--cizgi); margin: 12px -20px -12px; }
+.ilerleme i { display: block; height: 100%; width: 0; background: var(--turuncu); transition: width 0.2s; }
+#tempo { align-self: center; white-space: nowrap; font-size: 17px; font-weight: 700; padding: 8px 14px; border-radius: 999px; }
+#tempo:empty { display: none; }
+#tempo.tam { background: rgba(123, 196, 127, 0.2); color: var(--yesil); }
+#tempo.geri { background: var(--kirmizi); color: #fff; }
+#tempo.once { background: rgba(120, 160, 255, 0.22); color: var(--metin); }
 
 /* ---------- Alt gezinme ---------- */
 .alt { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: stretch; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--zemin); border-top: 1px solid var(--cizgi); }
@@ -82,4 +100,8 @@ main { max-width: 900px; margin: 0 auto; padding: 22px 20px 150px; }
   .araclar { width: 100%; justify-content: flex-end; }
   #kart-baslik { font-size: 22px; }
   .git { width: 76px; height: 64px; }
+  .ilerleme { margin: 10px -12px -10px; }
+  main { padding: 18px 14px 140px; }
+  .adim.soyle { padding-left: 12px; }
+  .adim.yap, .adim.cevap, .adim.ipucu { display: block; }
 }

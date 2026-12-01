@@ -1,29 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { hazirBekle, hataTopla } from './yardimci.js';
 
-// 90 dakikalık uygulamalı atölye: çok sayıda "Sıra sizde" etkinliği, detaylı anlatım.
+// 60 dakikalık uygulamalı atölye: ~45 slayt, zorluk yıldızlı 16 görev.
 const ZORUNLU_BASLIKLAR = [
-  'Claude ile Tanışma',
-  'Atölye kuralları',
-  'Yapay zekanın kısa tarihi',
-  'Makine nasıl öğrenir?',
-  'Dil modeli ve bilgi sınırı',
-  'Sohbet nasıl yürür?',
-  'İyi istemin formülü',
-  'Rol ver',
-  'Biçim söyle',
-  'Örnek göster',
-  'Önce sana sorsun',
-  'Formülü tamamla',
-  'Hatayı bul',
-  'Halüsinasyon avı',
-  'Önyargıya dikkat',
-  'Kişisel veriyi temizle',
-  "Kızılay'da yapay zeka",
-  'Kızılay görevi',
-  'Mini sözlük',
-  'Çıkış quizi',
-  'Teşekkürler!',
+  'Claude ile Tanışma', 'Atölye kuralları', 'Nasıl çalışır?', 'Dil modeli ve bilgi sınırı', 'İyi istemin formülü',
+  'Yasaklı harf', 'Tabu', 'Rol düellosu', 'Dört kısıt birden', 'Gizli kural', 'Önce bana sor', 'Tersine istem', 'İstem golfü',
+  'Hatayı bul', 'Halüsinasyon avı', 'Acımasız editör', 'Kişisel veriyi temizle', 'Önyargıya dikkat', 'Kriz masası', 'Son dakika değişikliği',
+  'Çıkış quizi', 'Teşekkürler!',
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -54,12 +37,37 @@ test('sunum hatasız açılır, bütün görseller yüklenir', async ({ page }) 
   expect(hatalar).toEqual([]);
 });
 
-test('90 dakikalık atölye ölçeğinde: 60–70 slayt, kapakla başlar, teşekkürle biter', async ({ page }) => {
+test('60 dakikalık atölye ölçeğinde: 43–47 slayt, kapakla başlar, teşekkürle biter', async ({ page }) => {
   const s = await ozet(page);
-  expect(s.length).toBeGreaterThanOrEqual(60);
-  expect(s.length).toBeLessThanOrEqual(70);
+  expect(s.length).toBeGreaterThanOrEqual(43);
+  expect(s.length).toBeLessThanOrEqual(47);
   expect(s[0].baslik).toBe('Claude ile Tanışma');
   expect(s.at(-1).baslik).toBe('Teşekkürler!');
+});
+
+test('zaman çizelgesi kesintisiz: 0. dakikada başlar, 60. dakikada biter', async ({ page }) => {
+  let onceki = 0;
+  for (const x of await ozet(page)) {
+    const [, b, e] = x.not.match(/\((\d+)(?:–(\d+))? dk\)/);
+    expect(Number(b), `${x.no}. slayt`).toBe(onceki);
+    onceki = Number(e || b);
+    if (x.sinif.includes('siz-yapin')) expect((onceki - b) * 60, `${x.no}. slayt: süre göreve yetmeli`).toBeGreaterThanOrEqual(x.sure);
+  }
+  expect(onceki).toBe(60);
+});
+
+test('görevler 1–16 numaralı, yıldızlı, süresi etikette doğru ve başarı ölçütü var', async ({ page }) => {
+  const g = await page.evaluate(() => [...document.querySelectorAll('.reveal .slides > section.siz-yapin')].map((s) => ({
+    etiket: s.querySelector('.etiket').textContent.trim(), sure: Number(s.querySelector('.sayac').dataset.sure), olcut: (s.querySelector('.olcut') || { textContent: '' }).textContent })));
+  expect(g).toHaveLength(16);
+  g.forEach((x, i) => {
+    const m = x.etiket.match(/^Görev (\d+) (★{1,3}) (\d+) (saniye|dakika)$/);
+    expect(m, x.etiket).toBeTruthy();
+    expect(Number(m[1])).toBe(i + 1);
+    expect(Number(m[3]) * (m[4] === 'dakika' ? 60 : 1), x.etiket).toBe(x.sure);
+    expect(x.olcut, x.etiket).toContain('Başardın sayılır');
+  });
+  expect(g.filter((x) => x.etiket.includes('★★★')).length).toBeGreaterThanOrEqual(6);
 });
 
 test('zorunlu konu başlıklarının hepsi var ve başlıklar tekrar etmiyor', async ({ page }) => {
@@ -80,21 +88,22 @@ test('ilk bölümden sonraki her slayt (son hariç) bir bölüme bağlı', async
   expect(s.slice(ilk, -1).filter((x) => !x.bolum).map((x) => x.no)).toEqual([]);
 });
 
-test('uygulama ağırlıklı: en az 12 "Sıra sizde" etkinliği, her biri sayaçlı ve istemli', async ({ page }) => {
+test('uygulama ağırlıklı: en az 16 görev, her biri sayaçlı ve istemli', async ({ page }) => {
   const s = await page.evaluate(() =>
     [...document.querySelectorAll('.reveal .slides > section.siz-yapin')].map((sec) => ({
       baslik: sec.querySelector('h2').textContent.trim(),
       sayac: !!sec.querySelector('.sayac[data-sure]'),
       istem: !!sec.querySelector('.istem'),
     })));
-  expect(s.length).toBeGreaterThanOrEqual(12);
+  expect(s.length).toBeGreaterThanOrEqual(16);
   for (const x of s) expect(x, x.baslik).toMatchObject({ sayac: true, istem: true });
 });
 
-test('uygulama süreleri toplamı en az 45 dakika', async ({ page }) => {
+test('uygulama süreleri toplamı 60 dakikanın 24–32 dakikası', async ({ page }) => {
   const s = await ozet(page);
   const toplam = s.filter((x) => x.sinif.includes('siz-yapin')).reduce((t, x) => t + x.sure, 0);
-  expect(toplam).toBeGreaterThanOrEqual(45 * 60);
+  expect(toplam).toBeGreaterThanOrEqual(24 * 60);
+  expect(toplam).toBeLessThanOrEqual(32 * 60);
 });
 
 test('"siz yapın" ve bölüm slaytları gece zeminli', async ({ page }) => {
@@ -125,12 +134,12 @@ test('kapakta üç logo: Genç Kızılay, ÇOMÜ, Teknik Bilimler MYO', async ({
   expect(kaynaklar).toEqual(['genc-kizilay.png', 'comu.png', 'tbmyo.png']);
 });
 
-test('slaytlarda görünen metin detaylı: en az 3000 kelime (notlar hariç)', async ({ page }) => {
+test('slaytlarda görünen metin detaylı: en az 1500 kelime (notlar hariç)', async ({ page }) => {
   const toplam = await page.evaluate(() => [...document.querySelectorAll('.reveal .slides > section')].reduce((t, s) => {
     const k = s.cloneNode(true); k.querySelectorAll('aside.notes').forEach((a) => a.remove());
     return t + k.textContent.split(/\s+/).filter(Boolean).length;
   }, 0));
-  expect(toplam).toBeGreaterThanOrEqual(3000);
+  expect(toplam).toBeGreaterThanOrEqual(1500);
 });
 
 test('"istem" kelimesi slaytta (sadece notta değil) açıklanıyor', async ({ page }) => {
@@ -139,16 +148,12 @@ test('"istem" kelimesi slaytta (sadece notta değil) açıklanıyor', async ({ p
   expect(metin).toContain("Claude'a yazdığın mesaj");
 });
 
-test('atlanabilir slaytlar atlanırsa "Formülü tamamla" notu sözlü açıklamayı hatırlatır', async ({ page }) => {
-  await expect(slaytBaslikla(page, 'Formülü tamamla').locator('aside.notes')).toContainText('atlandıysa');
-});
-
 test('"Hatayı bul" notu "1923" itirazına hazırlıklı', async ({ page }) => {
   await expect(slaytBaslikla(page, 'Hatayı bul').locator('aside.notes')).toContainText('Hilal-i Ahmer');
 });
 
 test('"Kişisel veriyi temizle" örneğindeki veriler açıkça sahte', async ({ page }) => {
-  const metin = await slaytBaslikla(page, 'Kişisel veriyi temizle').locator('.istem').first().textContent();
+  const metin = await slaytBaslikla(page, 'Kişisel veriyi temizle').textContent();
   expect(metin).toContain('0555 000 00 00');
   expect(metin).toContain('00000000000');
 });
