@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #saat.calisiyor { border-color: var(--turuncu); color: var(--turuncu); }
 
 /* ---------- Kart içeriği ---------- */
-main { max-width: 1000px; margin: 0 auto; padding: 18px 28px 150px; }
+main { max-width: 1140px; margin: 0 auto; padding: 18px 28px 150px; }
 .adim { margin: 0 0 15px; }
 /* Okunacak metin: her cümle ayrı satır, büyük, geniş aralıklı */
 .adim.soyle { font-size: var(--yazi); padding-left: 22px; border-left: 5px solid var(--cizgi); }
@@ -57,7 +57,8 @@ main { max-width: 1000px; margin: 0 auto; padding: 18px 28px 150px; }
 .adim > b { flex: none; min-width: 4.2em; font-size: 0.82em; }
 .adim.yap { background: rgba(232, 135, 95, 0.16); }
 .adim.yap > b { color: var(--turuncu); }
-.adim.cevap { background: rgba(123, 196, 127, 0.17); }
+.adim.cevap { display: block; background: rgba(123, 196, 127, 0.17); font-size: calc(var(--yazi) * 0.92); font-weight: 600; }
+.adim.cevap > b { display: block; font-size: 0.6em; margin-bottom: 4px; }
 .adim.cevap > b { color: var(--yesil); }
 .adim.ipucu { background: var(--yuzey); color: var(--soluk); }
 .adim strong { color: var(--vurgu); font-weight: 700; }

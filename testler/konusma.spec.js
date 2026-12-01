@@ -51,26 +51,33 @@ test('her kartta kelimesi kelimesine söylenecek metin var (en az 12 kelime)', a
 
 const cumleler = (metin) => metin.replace(/\*\*/g, '').split(/(?<=[.!?…])[”"']?\s+/).filter(Boolean);
 
-test('okunurluk: cümleler kısa (en fazla 16 kelime, ortalama 9), kart başına en fazla 110 kelime', async ({ page }) => {
+test('konuşma metni: tam cümleler, tek nefeste okunur (en fazla 22 kelime), kart dakikasına sığar', async ({ page }) => {
   const k = await kartlar(page);
-  const uzun = [], boylar = [], kalabalik = [];
+  const uzun = [], boylar = [], kalabalik = [], noktasiz = [];
   for (const kart of k) {
     let toplam = 0;
-    for (const a of kart.adimlar.filter((x) => x.tur === 'soyle')) for (const c of cumleler(a.metin)) {
-      const n = c.split(/\s+/).length; boylar.push(n); toplam += n;
-      if (n > 16) uzun.push(`${kart.no} (${n}): ${c}`);
+    for (const a of kart.adimlar.filter((x) => x.tur === 'soyle' || x.tur === 'cevap')) {
+      if (!/[.!?…][”"']?$/.test(a.metin.replace(/\*\*/g, '').trim())) noktasiz.push(`${kart.no}: ${a.metin}`);
+      for (const c of cumleler(a.metin)) {
+        const n = c.split(/\s+/).length; toplam += n;
+        if (a.tur === 'soyle') boylar.push(n);
+        if (n > 22) uzun.push(`${kart.no} (${n}): ${c}`);
+      }
     }
-    if (toplam > 110) kalabalik.push(`${kart.no}: ${toplam}`);
+    if (toplam > 120) kalabalik.push(`${kart.no}: ${toplam}`);
   }
   expect(uzun).toEqual([]);
+  expect(noktasiz).toEqual([]);
   expect(kalabalik).toEqual([]);
-  expect(boylar.reduce((t, n) => t + n, 0) / boylar.length).toBeLessThanOrEqual(9);
+  // Kopuk notlar değil, birbirine bağlanan konuşma cümleleri
+  expect(boylar.reduce((t, n) => t + n, 0) / boylar.length).toBeGreaterThanOrEqual(6.5);
+  expect(boylar.filter((n) => n <= 2).length / boylar.length).toBeLessThan(0.05);
 });
 
-test('okunurluk: doldurulmamış yer tutucu kalmadı (masa asistanları dışında)', async ({ page }) => {
+test('konuşma metni: doldurulacak boşluk ya da parantezli yönerge yok', async ({ page }) => {
   const k = await kartlar(page);
-  const kalan = k.flatMap((kart) => kart.adimlar.filter((a) => /\[[^\]]*(yaz|söyle)[^\]]*\]/.test(a.metin)).map(() => kart.no));
-  expect(kalan.filter((no) => no !== 1)).toEqual([]);
+  const kalan = k.flatMap((kart) => kart.adimlar.filter((a) => a.tur === 'soyle' && /[\[\]()·]/.test(a.metin)).map((a) => `${kart.no}: ${a.metin}`));
+  expect(kalan).toEqual([]);
 });
 
 test('okunurluk: her cümle ayrı satırda, yazı varsayılan olarak en az 32px ve kontrast en az 10:1', async ({ page }) => {
@@ -91,7 +98,8 @@ test('dokunulan cümle öne çıkar, diğerleri soluklaşır; kart değişince s
   const c = page.locator('.adim.soyle .cumle');
   await c.nth(1).click();
   await expect(c.nth(1)).toHaveClass(/simdi/);
-  expect(Number(await c.nth(2).evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(1);
+  // Geçiş animasyonu bitene kadar bekle
+  await expect.poll(async () => Number(await c.nth(2).evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(0.5);
   expect(await c.nth(1).evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
   await page.locator('#ileri').click();
   await expect(page.locator('.cumle.simdi')).toHaveCount(0);
